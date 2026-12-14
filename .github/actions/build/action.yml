@@ -3,6 +3,10 @@ description: Builds AYAB
 runs:
   using: composite
   steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.x"
     - name: Install PlatformIO Core
       shell: bash
       run: |

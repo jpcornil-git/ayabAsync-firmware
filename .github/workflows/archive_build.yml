@@ -1,5 +1,7 @@
 name: Archive Build
-on: [push, pull_request]
+on:
+  workflow_call:
+  workflow_dispatch:
 jobs:
   archive:
     runs-on: ubuntu-latest

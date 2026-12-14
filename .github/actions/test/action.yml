@@ -1,0 +1,26 @@
+name: Test AYAB
+description: Runs AYAB unit tests
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.x"
+    - name: Cache PlatformIO
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/pip
+          ~/.platformio
+        key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+        restore-keys: |
+          ${{ runner.os }}-pio-
+    - name: Install PlatformIO Core
+      shell: bash
+      run: |
+        pip install --upgrade platformio
+    - name: Run unit tests
+      shell: bash
+      run: |
+        platformio test --environment native -v
