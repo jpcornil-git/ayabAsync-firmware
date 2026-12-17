@@ -1,0 +1,82 @@
+name: Draft Release from Tag
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  create-draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for matching CI artifact
+        id: ci_lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TARGET_SHA=$(git rev-parse "${GITHUB_REF_NAME}^{commit}")
+          ARTIFACT_NAME="release-assets-${TARGET_SHA}"
+
+          RUN_ID=$(gh run list \
+            --repo "${{ github.repository }}" \
+            --workflow "CI and Build Assets" \
+            --commit "$TARGET_SHA" \
+            --status success \
+            --json databaseId \
+            --jq '.[0].databaseId // empty')
+
+          HAS_ARTIFACT="false"
+          if [ -n "$RUN_ID" ]; then
+            ARTIFACT_COUNT=$(gh api \
+              "repos/${{ github.repository }}/actions/runs/${RUN_ID}/artifacts" \
+              --jq "[.artifacts[] | select(.name == \"${ARTIFACT_NAME}\" and .expired == false)] | length")
+            if [ "$ARTIFACT_COUNT" -gt 0 ]; then
+              HAS_ARTIFACT="true"
+            fi
+          fi
+
+          echo "has_artifact=$HAS_ARTIFACT" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ARTIFACT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Download build artifacts from CI run
+        if: steps.ci_lookup.outputs.has_artifact == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.ci_lookup.outputs.artifact_name }}
+          path: ./build
+          run-id: ${{ steps.ci_lookup.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Run tests (fallback)
+        if: steps.ci_lookup.outputs.has_artifact != 'true'
+        uses: ./.github/actions/test
+
+      - name: Build release assets into ./build (fallback)
+        if: steps.ci_lookup.outputs.has_artifact != 'true'
+        uses: ./.github/actions/build
+
+      - name: Add tag version to release asset names
+        shell: bash
+        run: |
+          RAW_VERSION="${GITHUB_REF_NAME#v}"
+          VERSION=$(printf '%s' "$RAW_VERSION" | sed 's/[^A-Za-z0-9]/_/g')
+
+          mv "build/firmware_uno.hex" "build/firmware_uno_${VERSION}.hex"
+          mv "build/firmware_mega.hex" "build/firmware_mega_${VERSION}.hex"
+          mv "build/firmware_unor4.bin" "build/firmware_uno_r4_${VERSION}.bin"
+
+      - name: Create draft release with generated notes
+        uses: softprops/action-gh-release@v3
+        with:
+          files: ./build/*
+          draft: true
+          generate_release_notes: true

@@ -1,0 +1,50 @@
+name: CI and Build Assets
+
+on:
+  push:
+    branches:
+      - v1.0
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        uses: ./.github/actions/test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Build release assets into ./build
+        uses: ./.github/actions/build
+
+      - name: Upload pull request build artifacts
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-assets-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: |
+            build/*.hex
+            build/*.bin
+          if-no-files-found: error
+
+      - name: Upload release build artifacts
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ github.sha }}
+          path: |
+            build/*.hex
+            build/*.bin
+          if-no-files-found: error
